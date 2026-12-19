@@ -2507,7 +2507,11 @@ function renderSystemReminders(){
    if(!action)return;
    const target=action.closest('tr, .agenda-commitment, .day-card')||action;
    target.classList.add('notification-target-highlight');
-   target.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});
+   // Navega até o registro sem deslocar o cabeçalho fixo do sistema.
+   const header=document.querySelector('.topbar');
+   const headerHeight=header?header.getBoundingClientRect().height:0;
+   const targetTop=target.getBoundingClientRect().top+window.scrollY;
+   window.scrollTo({top:Math.max(0,targetTop-headerHeight-24),behavior:'smooth'});
    setTimeout(()=>target.classList.remove('notification-target-highlight'),2600);
   });
  }));
@@ -3269,6 +3273,10 @@ input[type="date"]{color-scheme:dark}
   object-position:left center;
   filter:drop-shadow(0 8px 18px rgba(0,0,0,.18));
 }
+</style>
+
+<style id="rws-notification-sticky-header-fix">
+.topbar{position:sticky!important;top:0!important;z-index:1000!important;}
 </style>
 </head><body><h1>RWS DiárioPro — Avaliações recentes</h1><p class="subtitle">Avaliações e notas</p><p class="meta">Documento gerado em: '+issued+'</p>'+table.outerHTML+'</body></html>';
       const printWindow=window.open('','_blank');

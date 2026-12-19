@@ -2216,7 +2216,7 @@ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.quer
 const STORE='rws_diariopro_estrutura_v1';
 let store={};try{store=JSON.parse(localStorage.getItem(STORE)||'{}')||{}}catch(e){store={}}
 function persist(){try{localStorage.setItem(STORE,JSON.stringify(store));return true}catch(e){notify('Não foi possível salvar no navegador. Exporte os dados e libere espaço.');return false}}
-function showPage(name){$$('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));$$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('#crumb').textContent=labels[name]||name;$('#sidebar').classList.remove('open');$('#overlay').classList.remove('show');const content=$('.app .content');if(content){content.scrollTop=0;content.scrollLeft=0;}window.scrollTo(0,0);}
+function showPage(name){$$('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));$$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));const crumb=$('#crumb');if(crumb)crumb.textContent=labels[name]||name;$('#sidebar')?.classList.remove('open');$('#overlay')?.classList.remove('show');const content=$('.app .content');if(content){content.scrollTo({top:0,left:0,behavior:'auto'});} }
 $$('#nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 function toggleMenu(){ $('#sidebar').classList.toggle('open');$('#overlay').classList.toggle('show'); }
 let toastTimer;function notify(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2800)}
@@ -2507,11 +2507,13 @@ function renderSystemReminders(){
    if(!action)return;
    const target=action.closest('tr, .agenda-commitment, .day-card')||action;
    target.classList.add('notification-target-highlight');
-   // Navega até o registro sem deslocar o cabeçalho fixo do sistema.
-   const header=document.querySelector('.topbar');
-   const headerHeight=header?header.getBoundingClientRect().height:0;
-   const targetTop=target.getBoundingClientRect().top+window.scrollY;
-   window.scrollTo({top:Math.max(0,targetTop-headerHeight-24),behavior:'smooth'});
+   // Rola somente a área interna de conteúdo; a janela e o cabeçalho não se deslocam.
+   const content=document.querySelector('.app .content');
+   if(content&&content.contains(target)){
+     const cr=content.getBoundingClientRect(),tr=target.getBoundingClientRect();
+     const destination=Math.max(0,Math.min(content.scrollHeight-content.clientHeight,content.scrollTop+tr.top-cr.top-24));
+     content.scrollTo({top:destination,behavior:'smooth'});
+   }
    setTimeout(()=>target.classList.remove('notification-target-highlight'),2600);
   });
  }));
@@ -2584,7 +2586,41 @@ window.addEventListener('storage',e=>{if(e.key===KEY){try{data=JSON.parse(e.newV
  }
  function render(){const q=norm(input.value.trim());if(q.length<2){panel.classList.remove('show');panel.innerHTML='';results=[];return}results=getResults(q);panel.innerHTML=`<div class="rws-search-heading">${results.length} resultado(s) encontrado(s)</div>`+(results.length?results.map((r,i)=>`<button class="rws-search-result" type="button" role="option" data-index="${i}"><i class="bi ${r.icon}"></i><span class="rws-search-copy"><strong>${escapeHtml(r.title)}</strong><small>${escapeHtml(r.detail)} · ${escapeHtml(modules[r.module][0])}</small></span></button>`).join(''):'<div class="rws-search-empty">Nenhum dado encontrado. Tente outro termo ou confira a escrita.</div>');panel.classList.add('show');position()}
  function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
- function openResult(i){const r=results[i];if(!r)return;panel.classList.remove('show');if(r.element){window.showPage('bncc');requestAnimationFrame(()=>{r.element.classList.add('rws-search-highlight');r.element.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>r.element.classList.remove('rws-search-highlight'),2600)});return}window.showPage(r.module);requestAnimationFrame(()=>{let target=null;if(r.id){target=document.querySelector(`#page-${r.module} [data-record-id="${CSS.escape(String(r.id))}"]`)}if(!target&&r.section){const q=norm(input.value.trim());target=[...document.querySelectorAll(`#page-${r.module} *`)].find(el=>el.children.length===0&&norm(el.textContent).includes(q))}if(target){target.classList.add('rws-search-highlight');target.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>target.classList.remove('rws-search-highlight'),2600)}else window.scrollTo({top:0,behavior:'smooth'})})}
+ function scrollInsideContent(element,block='center'){
+  const content=document.querySelector('.app .content');
+  if(!content||!element||!content.contains(element))return false;
+  const cr=content.getBoundingClientRect(),er=element.getBoundingClientRect();
+  let delta=er.top-cr.top;
+  if(block==='center')delta-=Math.max(0,(content.clientHeight-er.height)/2);
+  else if(block==='end')delta-=Math.max(0,content.clientHeight-er.height);
+  const max=Math.max(0,content.scrollHeight-content.clientHeight);
+  const destination=Math.max(0,Math.min(max,content.scrollTop+delta));
+  content.scrollTo({top:destination,behavior:'smooth'});
+  return true;
+ }
+ function openResult(i){
+  const r=results[i];if(!r)return;
+  panel.classList.remove('show');
+  window.showPage(r.module);
+  requestAnimationFrame(()=>{
+   let target=r.element||null;
+   if(!target&&r.id){
+    try{target=document.querySelector(`#page-${r.module} [data-record-id="${CSS.escape(String(r.id))}"]`)}catch(_){}
+   }
+   if(!target&&r.section){
+    const q=norm(input.value.trim());
+    target=[...document.querySelectorAll(`#page-${r.module} *`)].find(el=>el.children.length===0&&norm(el.textContent).includes(q))||null;
+   }
+   if(target){
+    target.classList.add('rws-search-highlight');
+    scrollInsideContent(target,'center');
+    setTimeout(()=>target.classList.remove('rws-search-highlight'),2600);
+   }else{
+    const content=document.querySelector('.app .content');
+    content?.scrollTo({top:0,behavior:'smooth'});
+   }
+  });
+ }
  input.addEventListener('input',render);input.addEventListener('focus',()=>{if(input.value.trim().length>=2)render()});input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(results.length)openResult(0);else render()}else if(e.key==='Escape'){panel.classList.remove('show');input.blur()}else if(e.key==='ArrowDown'&&results.length){e.preventDefault();panel.querySelector('.rws-search-result')?.focus()}});
  panel.addEventListener('click',e=>{const b=e.target.closest('[data-index]');if(b)openResult(Number(b.dataset.index))});
  document.addEventListener('click',e=>{if(!panel.contains(e.target)&&!input.contains(e.target))panel.classList.remove('show')});window.addEventListener('resize',()=>{if(panel.classList.contains('show'))position()});window.addEventListener('scroll',()=>{if(panel.classList.contains('show'))position()},true);
@@ -3277,6 +3313,33 @@ input[type="date"]{color-scheme:dark}
 
 <style id="rws-notification-sticky-header-fix">
 .topbar{position:sticky!important;top:0!important;z-index:1000!important;}
+</style>
+
+<style id="rws-diariopro-scroll-and-search-final-fix">
+/* A barra superior é um irmão fixo da área rolável; somente .content pode rolar. */
+html,body{height:100%!important;min-height:0!important;overflow:hidden!important}
+body{overscroll-behavior:none!important}
+.app{height:100vh!important;height:100dvh!important;min-height:0!important;overflow:hidden!important}
+.app>.main,.app .main{
+  height:100vh!important;height:100dvh!important;min-height:0!important;
+  display:flex!important;flex-direction:column!important;overflow:hidden!important;
+}
+.app .main>.topbar{
+  position:relative!important;inset:auto!important;top:auto!important;
+  flex:0 0 76px!important;height:76px!important;min-height:76px!important;
+  width:auto!important;z-index:1000!important;transform:none!important;
+}
+.app .main>.content{
+  position:relative!important;display:block!important;
+  flex:1 1 0!important;height:0!important;min-height:0!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch!important;
+  scroll-behavior:smooth!important;overflow-anchor:none!important;
+}
+@media(max-width:760px){
+ .app .main>.topbar{flex-basis:62px!important;height:62px!important;min-height:62px!important}
+ .app .main>.content{height:0!important;min-height:0!important}
+}
 </style>
 </head><body><h1>RWS DiárioPro — Avaliações recentes</h1><p class="subtitle">Avaliações e notas</p><p class="meta">Documento gerado em: '+issued+'</p>'+table.outerHTML+'</body></html>';
       const printWindow=window.open('','_blank');
